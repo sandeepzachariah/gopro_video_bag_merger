@@ -311,6 +311,7 @@ int main(int argc, char** argv) {
   bool        overwrite   = false;
   std::string ref_topics_csv;   // e.g. "/livox/lidar,/imu/data"
   std::string window_mode = "union"; // or "intersection"
+  double bias_ms = 0.0;  // +ve = make images LATER, -ve = EARLIER
 
 
   for (int i = 1; i < argc; ++i) {
@@ -330,6 +331,7 @@ int main(int argc, char** argv) {
     else if (a == "--overwrite") overwrite = true;
     else if (a == "--ref-topics") ref_topics_csv = next("--ref-topics");
     else if (a == "--window-mode") window_mode = next("--window-mode"); // "union" or "intersection"
+    else if (a == "--bias-ms") bias_ms = std::stod(next("--bias-ms"));
     else { std::cerr << "Unknown arg: " << a << "\n"; return 1; }
   }
 
@@ -366,6 +368,10 @@ int main(int argc, char** argv) {
       return 1;
     }
   }
+  const int64_t bias_ns = static_cast<int64_t>(std::llround(bias_ms * 1e6));
+  int64_t start_ns_final = video_start_ns + bias_ns;
+  std::cout << "[i] Bias: " << bias_ms << " ms  → start_ns_final="
+            << iso_utc_from_ns(start_ns_final) << "\n";
 
   // FPS, frame count, video end
   double fps = 0.0;
@@ -541,7 +547,8 @@ int main(int argc, char** argv) {
 
     if (every_n > 1 && (k % every_n) != 0) { ++k; continue; }
 
-    const int64_t ts_ns = video_start_ns + static_cast<int64_t>(std::llround(k * period_ns));
+    const long double offs = static_cast<long double>(k) * period_ns;
+    const int64_t ts_ns = start_ns_final + static_cast<int64_t>(std::llround(offs));  
 
     if (ts_ns < bag_min_ns || ts_ns > bag_max_ns) { ++k; continue; } // safety guard
 
